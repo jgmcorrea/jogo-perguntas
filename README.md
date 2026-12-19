@@ -16,7 +16,7 @@ Jogo para celular: aparece uma pergunta e cada um responde o que acha que a maio
 - Não usa Supabase nem segredos.
 
 ## Publicar
-Conectar este repositório a um Worker no Cloudflare (Workers & Pages > Create > Import a repository). Cada push na `main` publica.
+Conectar este repositório a um Worker no Cloudflare (Workers & Pages > Create > Import a repository). Cada push na `main` publica (o app do Cloudflare precisa estar autorizado no GitHub para este repositório).
 
 ## Testar no computador
 `npm install` e `npx wrangler dev`.
