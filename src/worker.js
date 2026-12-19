@@ -2,10 +2,10 @@ import { DurableObject } from "cloudflare:workers";
 import { PERGUNTAS } from "./perguntas.js";
 
 const MIN_JOGADORES = 4;
-const PONTOS_PARA_VENCER = 7;
+const PONTOS_PARA_VENCER = 8;
 const LETRAS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // sem I e O, que confundem
 const EXPIRA_MS = 48 * 60 * 60 * 1000; // sala some 48 h depois da última jogada
-const TEMPO_RESPOSTA_MS = 20 * 1000; // tempo para responder cada pergunta
+const TEMPO_RESPOSTA_MS = 30 * 1000; // tempo para responder cada pergunta
 
 function gerarCodigo() {
   let c = "";
@@ -242,6 +242,7 @@ export class Sala extends DurableObject {
       v.minhaResposta = e.respostas[paraId] ?? null;
       v.minhaSugestao = e.sugestoes[paraId] ?? null;
       v.minhaMarca = e.marcas[paraId] ?? null;
+      v.semResposta = (e.participantes || []).filter((id) => !(id in e.respostas) && e.jogadores.some((p) => p.id === id)).map(nome);
     }
     return v;
   }
@@ -400,6 +401,7 @@ export class Sala extends DurableObject {
         e.marcas = {};
         e.sugestoes = {};
         e.pergunta = null;
+        e.participantes = [];
         break;
       }
       case "remover": {
@@ -442,6 +444,8 @@ export class Sala extends DurableObject {
     if (!pulando) e.rodada += 1;
     e.fase = "respondendo";
     e.prazo = Date.now() + TEMPO_RESPOSTA_MS;
+    const on = this.idsConectados();
+    e.participantes = e.jogadores.filter((p) => on.has(p.id)).map((p) => p.id);
     e.respostas = {};
     e.marcas = {};
     e.sugestoes = {};
@@ -460,8 +464,13 @@ export class Sala extends DurableObject {
   fecharRodada() {
     const e = this.estado;
     e.ultimaRodada = {};
+    const participantes = new Set(e.participantes || []);
     for (const p of e.jogadores) {
-      if (!(p.id in e.respostas)) continue;
+      if (!(p.id in e.respostas)) {
+        // estava na rodada e não respondeu a tempo: perde 1 ponto
+        if (participantes.has(p.id)) { p.pontos -= 1; e.ultimaRodada[p.id] = -1; }
+        continue;
+      }
       const v = p.id in e.marcas ? e.marcas[p.id] : e.sugestoes[p.id] ?? 0;
       p.pontos += v;
       e.ultimaRodada[p.id] = v;

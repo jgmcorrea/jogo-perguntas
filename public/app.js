@@ -206,11 +206,11 @@
         <h2>Como funciona</h2>
         <ul class="regras suave">
           <li>Precisa de pelo menos 4 pessoas, cada uma no seu celular.</li>
-          <li>Cada pergunta tem 20 segundos. Quem não responder a tempo fica sem ponto na rodada.</li>
+          <li>Cada pergunta tem 30 segundos. Quem não responder a tempo perde 1 ponto.</li>
           <li>Respondeu igual a pelo menos mais uma pessoa: ganha 1 ponto.</li>
           <li>Se todos os outros responderam a mesma coisa e só você foi diferente: perde 1 ponto.</li>
           <li>Depois de ver as respostas, cada um marca o próprio ponto (o jogo já sugere).</li>
-          <li>Ganha quem chegar a 7 pontos primeiro.</li>
+          <li>Ganha quem chegar a 8 pontos primeiro.</li>
         </ul>
       </div>`;
     const nomeEl = document.getElementById("nome");
@@ -360,9 +360,9 @@
           : `<p class="suave">Esperando quem comanda a sala começar o jogo.${falta ? ` Faltam pelo menos ${falta} pessoa${falta > 1 ? "s" : ""}.` : ""}</p>`}
       </div>`;
     document.getElementById("btn-compartilhar").onclick = async () => {
-      const texto = `Bora jogar Pensa Igual! Sala ${estado.codigo}`;
+      const texto = `Bora jogar Efeito Manada! Sala ${estado.codigo}`;
       try {
-        if (navigator.share) await navigator.share({ title: "Pensa Igual", text: texto, url: link });
+        if (navigator.share) await navigator.share({ title: "Efeito Manada", text: texto, url: link });
         else { await navigator.clipboard.writeText(link); aviso("Link copiado."); }
       } catch {}
     };
@@ -461,6 +461,7 @@
           <div class="resp">${esc(g.texto)}</div>
           <div class="quem">${g.nomes.map(esc).join(", ")}</div>
         </div>`).join("")}
+        ${estado.semResposta && estado.semResposta.length ? `<div class="grupo sem"><div class="resp">Não responderam (−1)</div><div class="quem">${estado.semResposta.map(esc).join(", ")}</div></div>` : ""}
         <p class="suave">O jogo junta respostas escritas do mesmo jeito. Se duas forem parecidas (como "refri" e "refrigerante"), quem respondeu marca o ponto.</p>
       </div>
       ${respondi ? `<div class="cartao">
@@ -472,7 +473,7 @@
           ${opc(-1, "menos", "−1", "Todos os outros responderam igual e só eu fui diferente")}
         </div>
         <button id="btn-confirmar">${marca !== null && marca !== undefined ? "Marcação confirmada ✓" : "Confirmar"}</button>
-      </div>` : `<div class="cartao"><p class="suave">Você não respondeu nesta rodada. Espere a próxima pergunta.</p></div>`}
+      </div>` : `<div class="cartao"><p class="suave">${(estado.semResposta || []).includes((eu() || {}).nome) ? "Você não respondeu a tempo e perde 1 ponto nesta rodada." : "Você não participou desta rodada. Espere a próxima pergunta."}</p></div>`}
       <div class="cartao">
         <h2>Confirmaram: ${marcaram} de ${respondentes.length}</h2>
         <ul class="lista">
@@ -503,6 +504,7 @@
           <div class="resp">${esc(g.texto)}</div>
           <div class="quem">${g.nomes.map(esc).join(", ")}</div>
         </div>`).join("")}
+        ${estado.semResposta && estado.semResposta.length ? `<div class="grupo sem"><div class="resp">Não responderam (−1)</div><div class="quem">${estado.semResposta.map(esc).join(", ")}</div></div>` : ""}
       </div>
       ${placarHtml("Placar da rodada " + estado.rodada, true)}
       <div class="cartao">

@@ -143,3 +143,5 @@ button.link { background: none; color: var(--suave); font-weight: 500; text-deco
 .barra-tempo > div { height: 100%; width: 100%; background: var(--roxo); border-radius: 9px; transition: width .2s linear; }
 .timer.urgente .linha-tempo { color: var(--vermelho); }
 .timer.urgente .barra-tempo > div { background: var(--vermelho); }
+.grupo.sem { border-color: #f3c2ca; background: #fff5f6; }
+.grupo.sem .resp { color: var(--vermelho); font-size: 16px; }
