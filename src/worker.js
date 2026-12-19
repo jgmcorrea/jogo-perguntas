@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { PERGUNTAS } from "./perguntas.js";
 
-const MIN_JOGADORES = 4;
+const MIN_JOGADORES = 3;
 const PONTOS_PARA_VENCER = 8;
 const LETRAS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // sem I e O, que confundem
 const EXPIRA_MS = 48 * 60 * 60 * 1000; // sala some 48 h depois da última jogada

@@ -205,7 +205,7 @@
       <div class="cartao">
         <h2>Como funciona</h2>
         <ul class="regras suave">
-          <li>Precisa de pelo menos 4 pessoas, cada uma no seu celular.</li>
+          <li>Precisa de pelo menos 3 pessoas, cada uma no seu celular.</li>
           <li>Cada pergunta tem 30 segundos. Quem não responder a tempo perde 1 ponto.</li>
           <li>Respondeu igual a pelo menos mais uma pessoa: ganha 1 ponto.</li>
           <li>Se todos os outros responderam a mesma coisa e só você foi diferente: perde 1 ponto.</li>

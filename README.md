@@ -2,7 +2,7 @@
 
 Jogo para celular: aparece uma pergunta e cada um responde o que acha que a maioria vai responder.
 
-- Mínimo de 4 jogadores para começar, cada um no seu celular, sem cadastro (nome + código da sala de 4 letras).
+- Mínimo de 3 jogadores para começar, cada um no seu celular, sem cadastro (nome + código da sala de 4 letras).
 - Respondeu igual a pelo menos mais uma pessoa: +1. Não respondeu a tempo: −1. Todos os outros responderam a mesma coisa e só você foi diferente: −1. Os outros casos: 0.
 - O jogo sugere o ponto de cada um comparando as respostas (sem acento, maiúsculas, artigo ou plural). Cada jogador confirma ou troca, porque respostas parecidas ("refri" e "refrigerante") só as pessoas sabem julgar.
 - Cada pergunta tem 30 segundos (`TEMPO_RESPOSTA_MS` em `src/worker.js`). Quando o tempo acaba, as respostas aparecem e quem estava na rodada e não respondeu perde 1 ponto.
@@ -12,7 +12,7 @@ Jogo para celular: aparece uma pergunta e cada um responde o que acha que a maio
 ## Como é feito
 - `public/`: HTML, CSS e JavaScript puros, sem build.
 - `src/worker.js`: Cloudflare Worker. Cada sala é um Durable Object com WebSocket (tempo real). A sala some 48 h depois da última jogada.
-- `src/perguntas.js`: banco com 138 perguntas em 11 temas, escolhidas para dividir a turma (gostos, hábitos, "pode ou não pode"). Para incluir mais, é só acrescentar linhas.
+- `src/perguntas.js`: banco com 136 perguntas abertas em 13 temas, escolhidas para dividir a turma. Para incluir mais, é só acrescentar linhas.
 - Se a rede do celular bloquear WebSocket, o jogo passa sozinho para um plano B: consulta a sala a cada 1,5 s (`/api/sala/CODIGO/estado` e `/acao`).
 - Não usa Supabase nem segredos.
 
