@@ -43,7 +43,34 @@
     else aviso("Sem conexão. Tentando reconectar…");
   }
 
+  // ---------- timer ----------
+  let difRelogio = 0; // diferença entre o relógio do servidor e o do celular
+  let timerId = null;
+  function restante() {
+    if (!estado || !estado.prazo) return null;
+    return Math.max(0, estado.prazo - (Date.now() + difRelogio));
+  }
+  function atualizarTimer() {
+    const el = document.getElementById("timer");
+    const ms = restante();
+    if (!el || ms === null) return;
+    const seg = Math.ceil(ms / 1000);
+    el.querySelector(".seg").textContent = seg;
+    el.querySelector(".barra-tempo > div").style.width = (ms / estado.tempoResposta) * 100 + "%";
+    el.classList.toggle("urgente", seg <= 5);
+    if (ms <= 0 && estado.minhaResposta === null && !el.dataset.fim) {
+      el.dataset.fim = "1";
+      const inp = document.getElementById("resposta");
+      const btn = document.getElementById("btn-responder");
+      if (inp) inp.disabled = true;
+      if (btn) { btn.disabled = true; btn.textContent = "Tempo esgotado"; }
+    }
+  }
+  setInterval(atualizarTimer, 200);
+
   function receberEstado(novo) {
+    if (novo.agora) difRelogio = novo.agora - Date.now();
+    delete novo.agora;
     const j = JSON.stringify(novo);
     if (j === ultimoJson && estado) return;
     ultimoJson = j;
@@ -179,6 +206,7 @@
         <h2>Como funciona</h2>
         <ul class="regras suave">
           <li>Precisa de pelo menos 4 pessoas, cada uma no seu celular.</li>
+          <li>Cada pergunta tem 20 segundos. Quem não responder a tempo fica sem ponto na rodada.</li>
           <li>Respondeu igual a pelo menos mais uma pessoa: ganha 1 ponto.</li>
           <li>Se todos os outros responderam a mesma coisa e só você foi diferente: perde 1 ponto.</li>
           <li>Depois de ver as respostas, cada um marca o próprio ponto (o jogo já sugere).</li>
@@ -360,6 +388,10 @@
     }
     app.innerHTML = `
       ${perguntaHtml()}
+      <div id="timer" class="timer">
+        <div class="linha-tempo"><span>⏱</span> <span class="seg">${Math.ceil((restante() ?? 0) / 1000)}</span> s</div>
+        <div class="barra-tempo"><div></div></div>
+      </div>
       <div class="cartao">
         ${minha === null
           ? `<label for="resposta">O que a maioria vai responder?</label>
@@ -378,11 +410,8 @@
           </li>`).join("")}
         </ul>
         ${souHost() ? `<div class="host-tools">
-          <div class="linha">
-            <button id="btn-pular" class="sec">Trocar a pergunta</button>
-            <button id="btn-revelar" class="sec" ${resp < 2 ? "disabled" : ""}>Mostrar respostas</button>
-          </div>
-          <p class="suave" style="margin-top:8px">As respostas aparecem sozinhas quando todos responderem.</p>
+          <button id="btn-pular" class="sec">Trocar a pergunta</button>
+          <p class="suave" style="margin-top:8px">As respostas aparecem sozinhas quando todos responderem ou quando o tempo acabar.</p>
         </div>` : ""}
       </div>
       ${placarHtml()}`;
@@ -408,8 +437,6 @@
     };
     const bp = document.getElementById("btn-pular");
     if (bp) bp.onclick = () => enviar({ tipo: "pular" });
-    const br = document.getElementById("btn-revelar");
-    if (br) br.onclick = () => enviar({ tipo: "revelar" });
   }
 
   function renderRevelado() {

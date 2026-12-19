@@ -5,6 +5,7 @@ const MIN_JOGADORES = 4;
 const PONTOS_PARA_VENCER = 7;
 const LETRAS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // sem I e O, que confundem
 const EXPIRA_MS = 48 * 60 * 60 * 1000; // sala some 48 h depois da última jogada
+const TEMPO_RESPOSTA_MS = 20 * 1000; // tempo para responder cada pergunta
 
 function gerarCodigo() {
   let c = "";
@@ -137,11 +138,27 @@ export class Sala extends DurableObject {
   }
 
   async salvar() {
-    await this.ctx.storage.put("estado", this.estado);
-    await this.ctx.storage.setAlarm(Date.now() + EXPIRA_MS);
+    const e = this.estado;
+    e.ultimaAtividade = Date.now();
+    await this.ctx.storage.put("estado", e);
+    // um alarme só: o fim do tempo da pergunta ou a limpeza da sala parada
+    const quando = e.fase === "respondendo" && e.prazo ? e.prazo : Date.now() + EXPIRA_MS;
+    await this.ctx.storage.setAlarm(quando);
   }
 
   async alarm() {
+    const e = this.estado;
+    if (e && e.fase === "respondendo" && e.prazo && Date.now() >= e.prazo - 300) {
+      // acabou o tempo: quem não respondeu fica sem resposta nesta rodada
+      this.revelar();
+      await this.salvar();
+      this.difundir();
+      return;
+    }
+    if (e && e.ultimaAtividade && Date.now() < e.ultimaAtividade + EXPIRA_MS - 1000) {
+      await this.ctx.storage.setAlarm(e.ultimaAtividade + EXPIRA_MS);
+      return;
+    }
     // sala parada há 48 h: apaga tudo
     for (const ws of this.ctx.getWebSockets()) {
       try { ws.close(1000, "Sala encerrada"); } catch {}
@@ -206,6 +223,9 @@ export class Sala extends DurableObject {
       })),
       pergunta: e.pergunta,
       vencedores: e.vencedores.map(nome),
+      prazo: e.fase === "respondendo" ? e.prazo || null : null,
+      tempoResposta: TEMPO_RESPOSTA_MS,
+      agora: Date.now(),
     };
     if (e.fase === "respondendo") {
       v.minhaResposta = e.respostas[paraId] ?? null;
@@ -331,6 +351,7 @@ export class Sala extends DurableObject {
       }
       case "responder": {
         if (e.fase !== "respondendo") return;
+        if (e.prazo && Date.now() > e.prazo + 1500) return this.erro(ws, "O tempo acabou.");
         const t = String(m.texto || "").trim().replace(/\s+/g, " ").slice(0, 60);
         if (!t) return this.erro(ws, "Escreva uma resposta.");
         e.respostas[eu] = t;
@@ -343,13 +364,6 @@ export class Sala extends DurableObject {
         if (!soHost()) return;
         if (e.fase !== "respondendo") return;
         this.novaPergunta(true);
-        break;
-      }
-      case "revelar": {
-        if (!soHost()) return;
-        if (e.fase !== "respondendo") return;
-        if (Object.keys(e.respostas).length < 2) return this.erro(ws, "Espere pelo menos 2 respostas.");
-        this.revelar();
         break;
       }
       case "marcar": {
@@ -427,6 +441,7 @@ export class Sala extends DurableObject {
     e.pergunta = PERGUNTAS[e.ordem[e.pos]];
     if (!pulando) e.rodada += 1;
     e.fase = "respondendo";
+    e.prazo = Date.now() + TEMPO_RESPOSTA_MS;
     e.respostas = {};
     e.marcas = {};
     e.sugestoes = {};
@@ -436,7 +451,10 @@ export class Sala extends DurableObject {
     const e = this.estado;
     e.sugestoes = sugerirPontos(e.respostas);
     e.marcas = {};
+    e.prazo = null;
     e.fase = "revelado";
+    // ninguém respondeu: vai direto para o placar
+    if (Object.keys(e.respostas).length === 0) this.fecharRodada();
   }
 
   fecharRodada() {
