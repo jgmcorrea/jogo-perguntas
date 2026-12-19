@@ -72,6 +72,7 @@ export const PERGUNTAS = [
   { tema: "Celular", texto: "O pior momento para o celular tocar" },
   { tema: "Celular", texto: "Sobre o que as pessoas mais mentem nas redes sociais" },
   { tema: "Celular", texto: "Um aplicativo que todo mundo deveria apagar" },
+  { tema: "Celular", texto: "O primeiro aplicativo que se abre ao acordar" },
 
   // Comportamento e etiqueta
   { tema: "Comportamento", texto: "Quantos minutos de atraso são aceitáveis?" },
@@ -102,6 +103,7 @@ export const PERGUNTAS = [
   { tema: "Viagem", texto: "O pior lugar para ficar preso por um dia inteiro" },
   { tema: "Viagem", texto: "Um país que todo mundo quer conhecer" },
   { tema: "Viagem", texto: "A cidade brasileira mais superestimada" },
+  { tema: "Viagem", texto: "O pior lugar para passar a lua de mel" },
 
   // Entretenimento
   { tema: "Entretenimento", texto: "Qual é o filme mais superestimado?" },
@@ -125,6 +127,10 @@ export const PERGUNTAS = [
   { tema: "Esporte", texto: "Qual é o pior exercício de academia?" },
   { tema: "Esporte", texto: "O esporte mais perigoso" },
   { tema: "Esporte", texto: "O pior hábito de quem frequenta academia" },
+  { tema: "Esporte", texto: "O esporte mais difícil de praticar" },
+  { tema: "Esporte", texto: "O melhor esporte para assistir na TV" },
+  { tema: "Esporte", texto: "A Copa do Mundo mais marcante para o Brasil" },
+  { tema: "Esporte", texto: "O atleta brasileiro mais importante da história" },
 
   // Festas e datas
   { tema: "Festas", texto: "Qual é o melhor feriado do ano?" },
@@ -134,6 +140,9 @@ export const PERGUNTAS = [
   { tema: "Festas", texto: "A promessa de Ano-Novo que ninguém cumpre" },
   { tema: "Festas", texto: "A pior fantasia de Carnaval" },
   { tema: "Festas", texto: "A música que não pode faltar num casamento" },
+  { tema: "Festas", texto: "O melhor prato da ceia de Natal" },
+  { tema: "Festas", texto: "A melhor festa típica do Brasil" },
+  { tema: "Festas", texto: "O pior presente de aniversário" },
 
   // Dilemas e imaginação
   { tema: "Dilemas", texto: "Um superpoder que todo mundo queria ter" },
@@ -156,6 +165,8 @@ export const PERGUNTAS = [
   { tema: "Religião", texto: "O milagre de Jesus mais marcante" },
   { tema: "Religião", texto: "Uma música de louvor que todo mundo conhece" },
   { tema: "Religião", texto: "A história da Bíblia mais contada para crianças" },
+  { tema: "Religião", texto: "O livro da Bíblia mais difícil de entender" },
+  { tema: "Religião", texto: "A mulher mais marcante da Bíblia" },
 
   // Política
   { tema: "Política", texto: "O maior problema do Brasil hoje" },
@@ -163,4 +174,9 @@ export const PERGUNTAS = [
   { tema: "Política", texto: "A promessa de campanha mais comum" },
   { tema: "Política", texto: "O que deveria ser a prioridade do próximo governo?" },
   { tema: "Política", texto: "Um país que o Brasil deveria copiar" },
+  { tema: "Política", texto: "O serviço público que mais precisa melhorar" },
+  { tema: "Política", texto: "O imposto que mais pesa no bolso" },
+  { tema: "Política", texto: "Uma lei que deveria existir no Brasil" },
+  { tema: "Política", texto: "A pior coisa da época de eleição" },
+  { tema: "Política", texto: "O estado brasileiro mais bem administrado" },
 ];

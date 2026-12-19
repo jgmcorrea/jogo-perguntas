@@ -353,9 +353,11 @@
           </li>`).join("")}
         </ul>
       </div>
+      ${temasHtml()}
       <div class="cartao">
         ${souHost()
-          ? `<button id="btn-iniciar" ${falta ? "disabled" : ""}>Começar o jogo</button>
+          ? `<button id="btn-iniciar" ${falta || !estado.temas.length ? "disabled" : ""}>Começar o jogo</button>
+             ${!estado.temas.length ? `<p class="suave" style="margin-top:8px">Escolha pelo menos um tema.</p>` : ""}
              ${falta ? `<p class="suave" style="margin-top:8px">Falta${falta > 1 ? "m" : ""} ${falta} pessoa${falta > 1 ? "s" : ""} para começar.</p>` : ""}`
           : `<p class="suave">Esperando quem comanda a sala começar o jogo.${falta ? ` Faltam pelo menos ${falta} pessoa${falta > 1 ? "s" : ""}.` : ""}</p>`}
       </div>`;
@@ -366,9 +368,46 @@
         else { await navigator.clipboard.writeText(link); aviso("Link copiado."); }
       } catch {}
     };
+    ligarTemas();
     const bi = document.getElementById("btn-iniciar");
     if (bi) bi.onclick = () => enviar({ tipo: "iniciar" });
     ligarRemover();
+  }
+
+  function temasHtml() {
+    const disp = estado.temasDisponiveis || [];
+    const sel = new Set(estado.temas || []);
+    if (!souHost()) {
+      return `<div class="cartao"><h2>Temas da partida</h2>
+        <p class="suave">${sel.size === disp.length ? "Todos os temas" : sel.size ? [...sel].map(esc).join(", ") : "Nenhum tema escolhido ainda"}</p></div>`;
+    }
+    const total = disp.filter((t) => sel.has(t.tema)).reduce((a, t) => a + t.qtd, 0);
+    return `<div class="cartao">
+      <h2>Quais temas vão ter?</h2>
+      <div class="temas">
+        ${disp.map((t) => `<label class="tema-op ${sel.has(t.tema) ? "on" : ""}">
+          <input type="checkbox" data-tema="${esc(t.tema)}" ${sel.has(t.tema) ? "checked" : ""}>
+          <span>${esc(t.tema)}</span><span class="qtd">${t.qtd}</span>
+        </label>`).join("")}
+      </div>
+      <div class="linha">
+        <button id="btn-todos" class="sec pequeno">Marcar todos</button>
+        <button id="btn-nenhum" class="sec pequeno">Desmarcar todos</button>
+      </div>
+      <p class="suave" style="margin-top:10px">${total} pergunta${total === 1 ? "" : "s"} nos temas escolhidos.</p>
+    </div>`;
+  }
+
+  function ligarTemas() {
+    const caixas = [...app.querySelectorAll("[data-tema]")];
+    const mandar = (lista) => enviar({ tipo: "temas", temas: lista });
+    caixas.forEach((c) => {
+      c.onchange = () => mandar(caixas.filter((x) => x.checked).map((x) => x.dataset.tema));
+    });
+    const bt = document.getElementById("btn-todos");
+    if (bt) bt.onclick = () => mandar(caixas.map((x) => x.dataset.tema));
+    const bn = document.getElementById("btn-nenhum");
+    if (bn) bn.onclick = () => mandar([]);
   }
 
   function ligarRemover() {

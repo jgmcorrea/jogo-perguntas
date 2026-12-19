@@ -56,8 +56,19 @@ export function sugerirPontos(respostas) {
   return sug;
 }
 
-function embaralhar(n) {
-  const a = Array.from({ length: n }, (_, i) => i);
+// Temas na ordem em que aparecem no banco, com quantas perguntas cada um tem.
+const TEMAS = [];
+for (const p of PERGUNTAS) {
+  const t = TEMAS.find((x) => x.tema === p.tema);
+  if (t) t.qtd += 1;
+  else TEMAS.push({ tema: p.tema, qtd: 1 });
+}
+const TODOS_TEMAS = TEMAS.map((t) => t.tema);
+
+// Índices das perguntas dos temas escolhidos, embaralhados.
+function sortearPerguntas(temas) {
+  const ok = new Set(temas && temas.length ? temas : TODOS_TEMAS);
+  const a = PERGUNTAS.map((p, i) => (ok.has(p.tema) ? i : -1)).filter((i) => i >= 0);
   for (let i = a.length - 1; i > 0; i--) {
     const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
     [a[i], a[j]] = [a[j], a[i]];
@@ -119,7 +130,8 @@ export class Sala extends DurableObject {
       hostId: null,
       fase: "lobby", // lobby | respondendo | revelado | placar | fim
       jogadores: [], // {id, nome, pontos}
-      ordem: embaralhar(PERGUNTAS.length),
+      temas: [...TODOS_TEMAS],
+      ordem: sortearPerguntas(TODOS_TEMAS),
       pos: -1,
       rodada: 0,
       pergunta: null,
@@ -222,6 +234,8 @@ export class Sala extends DurableObject {
         ultima: e.ultimaRodada[p.id] ?? null,
       })),
       pergunta: e.pergunta,
+      temas: e.temas || [...TODOS_TEMAS],
+      temasDisponiveis: TEMAS,
       vencedores: e.vencedores.map(nome),
       prazo: e.fase === "respondendo" ? e.prazo || null : null,
       tempoResposta: TEMPO_RESPOSTA_MS,
@@ -347,6 +361,9 @@ export class Sala extends DurableObject {
         if (!soHost()) return;
         if (e.fase !== "lobby") return;
         if (e.jogadores.length < MIN_JOGADORES) return this.erro(ws, `Precisa de pelo menos ${MIN_JOGADORES} jogadores.`);
+        if (e.temas && e.temas.length === 0) return this.erro(ws, "Escolha pelo menos um tema.");
+        e.ordem = sortearPerguntas(e.temas);
+        e.pos = -1;
         this.novaPergunta();
         break;
       }
@@ -359,6 +376,13 @@ export class Sala extends DurableObject {
         // todos que estão conectados responderam? revela sozinho
         const faltam = e.jogadores.filter((p) => conectados.has(p.id) && !(p.id in e.respostas));
         if (faltam.length === 0) this.revelar();
+        break;
+      }
+      case "temas": {
+        if (!soHost()) return;
+        if (e.fase !== "lobby") return;
+        const lista = Array.isArray(m.temas) ? m.temas.filter((t) => TODOS_TEMAS.includes(t)) : [];
+        e.temas = TODOS_TEMAS.filter((t) => lista.includes(t));
         break;
       }
       case "pular": {
@@ -438,8 +462,13 @@ export class Sala extends DurableObject {
 
   novaPergunta(pulando = false) {
     const e = this.estado;
-    e.pos = (e.pos + 1) % PERGUNTAS.length;
-    if (e.pos === 0 && e.rodada > 0) e.ordem = embaralhar(PERGUNTAS.length);
+    if (!e.ordem || !e.ordem.length) e.ordem = sortearPerguntas(e.temas);
+    e.pos += 1;
+    if (e.pos >= e.ordem.length) {
+      // acabaram as perguntas dos temas escolhidos: embaralha de novo
+      e.ordem = sortearPerguntas(e.temas);
+      e.pos = 0;
+    }
     e.pergunta = PERGUNTAS[e.ordem[e.pos]];
     if (!pulando) e.rodada += 1;
     e.fase = "respondendo";
