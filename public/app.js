@@ -20,6 +20,10 @@
   let escolha = null; // marcação escolhida antes de confirmar
   let rodadaEscolha = null;
   let saiu = false;
+  let modo = "ws"; // "ws" (tempo real) ou "http" (plano B, consulta a cada 1,5 s)
+  let pollTimer = null;
+  let ultimoJson = "";
+  let httpOk = false;
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -31,8 +35,67 @@
   }
 
   function enviar(obj) {
+    if (modo === "http") {
+      postar(obj).then(tratarHttp).catch(() => aviso("Sem conexão. Tente de novo."));
+      return;
+    }
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
     else aviso("Sem conexão. Tentando reconectar…");
+  }
+
+  function receberEstado(novo) {
+    const j = JSON.stringify(novo);
+    if (j === ultimoJson && estado) return;
+    ultimoJson = j;
+    estado = novo;
+    render();
+  }
+
+  function receberErro(msg, fatal) {
+    aviso(msg);
+    if (fatal || !estado) {
+      if (fatal) { localStorage.removeItem("pi_sala"); salaAtual = null; saiu = true; }
+      pararPolling();
+      estado = null;
+      ultimoJson = "";
+      renderInicio(fatal ? "" : codigoDigitado);
+    }
+  }
+
+  // ---------- plano B: sem WebSocket ----------
+  function postar(msg) {
+    return fetch(`/api/sala/${salaAtual}/acao`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: meuId, msg }),
+    }).then((r) => r.json());
+  }
+  function tratarHttp(r) {
+    httpOk = true;
+    if (r.estado) receberEstado(r.estado);
+    else if (r.fora && estado) { estado = null; ultimoJson = ""; pararPolling(); localStorage.removeItem("pi_sala"); salaAtual = null; saiu = true; renderInicio(); }
+    else if (r.erro) receberErro(r.erro, r.fatal);
+    renderInfo();
+  }
+  function pararPolling() { clearInterval(pollTimer); pollTimer = null; }
+  async function iniciarPolling() {
+    pararPolling();
+    try { tratarHttp(await postar({ tipo: "entrar", id: meuId, nome: meuNome })); }
+    catch { httpOk = false; renderInfo(); }
+    if (saiu || !salaAtual) return;
+    pollTimer = setInterval(async () => {
+      if (!salaAtual || saiu) return pararPolling();
+      try {
+        tratarHttp(await fetch(`/api/sala/${salaAtual}/estado?id=${encodeURIComponent(meuId)}`).then((r) => r.json()));
+      } catch { httpOk = false; renderInfo(); }
+    }, 1500);
+  }
+  function trocarParaHttp() {
+    if (modo === "http") return;
+    modo = "http";
+    if (ws) { try { ws.onclose = null; ws.close(); } catch {} ws = null; }
+    clearInterval(pingTimer);
+    iniciarPolling();
   }
 
   // ---------- conexão ----------
@@ -41,10 +104,15 @@
     saiu = false;
     localStorage.setItem("pi_sala", codigo);
     history.replaceState(null, "", "/?sala=" + codigo);
+    if (modo === "http") { iniciarPolling(); return; }
     if (ws) { try { ws.onclose = null; ws.close(); } catch {} }
+    let abriu = false;
+    const limite = setTimeout(() => { if (!abriu) trocarParaHttp(); }, 5000);
     const proto = location.protocol === "https:" ? "wss" : "ws";
     ws = new WebSocket(`${proto}://${location.host}/api/sala/${codigo}/ws`);
     ws.onopen = () => {
+      abriu = true;
+      clearTimeout(limite);
       tentativas = 0;
       ws.send(JSON.stringify({ tipo: "entrar", id: meuId, nome: meuNome }));
       clearInterval(pingTimer);
@@ -55,21 +123,12 @@
       if (ev.data === "pong") return;
       let m;
       try { m = JSON.parse(ev.data); } catch { return; }
-      if (m.tipo === "estado") {
-        estado = m.estado;
-        render();
-      } else if (m.tipo === "erro") {
-        aviso(m.msg);
-        if (m.fatal || !estado) {
-          // não conseguiu entrar: volta para a tela inicial
-          if (m.fatal) { localStorage.removeItem("pi_sala"); salaAtual = null; saiu = true; }
-          estado = null;
-          renderInicio(m.fatal ? "" : codigoDigitado);
-        }
-      }
+      if (m.tipo === "estado") receberEstado(m.estado);
+      else if (m.tipo === "erro") receberErro(m.msg, m.fatal);
     };
     ws.onclose = (ev) => {
       clearInterval(pingTimer);
+      if (!abriu && ev.code !== 4004) { clearTimeout(limite); trocarParaHttp(); return; }
       renderInfo();
       if (saiu || ev.code === 4004 || ev.code === 4000) {
         if (ev.code === 4000) aviso("Você entrou na sala em outra aba ou aparelho.");
@@ -83,7 +142,7 @@
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && salaAtual && !saiu && (!ws || ws.readyState > 1)) {
+    if (document.visibilityState === "visible" && salaAtual && !saiu && modo === "ws" && (!ws || ws.readyState > 1)) {
       tentativas = 0;
       conectar(salaAtual);
     }
@@ -91,7 +150,7 @@
 
   function renderInfo() {
     if (!salaAtual || !estado) { infoSala.innerHTML = ""; return; }
-    const on = ws && ws.readyState === 1;
+    const on = modo === "http" ? httpOk : ws && ws.readyState === 1;
     infoSala.innerHTML = `Sala <b>${esc(salaAtual)}</b><br><span class="status-con">${on ? "● conectado" : "○ reconectando…"}</span>`;
   }
 
@@ -99,6 +158,8 @@
   let codigoDigitado = "";
   function renderInicio(codigoPre = "") {
     estado = null;
+    ultimoJson = "";
+    pararPolling();
     renderInfo();
     app.innerHTML = `
       <div class="cartao">
@@ -220,8 +281,10 @@
     app.insertAdjacentHTML("beforeend", `<button id="btn-sair" class="link">Sair da sala</button>`);
     document.getElementById("btn-sair").onclick = () => {
       if (!confirmarSaida()) return;
-      saiu = true;
       enviar({ tipo: "sair" });
+      saiu = true;
+      pararPolling();
+      ultimoJson = "";
       localStorage.removeItem("pi_sala");
       salaAtual = null;
       setTimeout(() => { try { ws.close(); } catch {} }, 300);

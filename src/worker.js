@@ -77,11 +77,18 @@ export default {
       return json({ erro: "Não consegui criar a sala. Tente de novo." }, 500);
     }
 
-    const m = url.pathname.match(/^\/api\/sala\/([A-Za-z]{4})\/(ws|existe)$/);
+    const m = url.pathname.match(/^\/api\/sala\/([A-Za-z]{4})\/(ws|existe|estado|acao)$/);
     if (m) {
       const codigo = m[1].toUpperCase();
       const sala = env.SALAS.get(env.SALAS.idFromName(codigo));
       if (m[2] === "existe") return json({ existe: await sala.existe() });
+      // Plano B sem WebSocket (redes que bloqueiam): o celular consulta o estado a cada segundo e meio.
+      if (m[2] === "estado") return json(await sala.estadoHttp(String(url.searchParams.get("id") || "")));
+      if (m[2] === "acao" && req.method === "POST") {
+        let corpo = {};
+        try { corpo = await req.json(); } catch {}
+        return json(await sala.acaoHttp(String(corpo.id || ""), corpo.msg || {}));
+      }
       if (req.headers.get("Upgrade") !== "websocket") return new Response("Use WebSocket", { status: 426 });
       return sala.fetch(req);
     }
@@ -95,6 +102,7 @@ export class Sala extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.estado = null;
+    this.vistos = new Map(); // id -> último contato pelo plano B
     ctx.blockConcurrencyWhile(async () => {
       this.estado = (await ctx.storage.get("estado")) || null;
     });
@@ -162,6 +170,8 @@ export class Sala extends DurableObject {
       const a = ws.deserializeAttachment();
       if (a && a.id) ids.add(a.id);
     }
+    const limite = Date.now() - 10000;
+    for (const [id, t] of this.vistos) if (t > limite) ids.add(id);
     return ids;
   }
 
@@ -232,6 +242,40 @@ export class Sala extends DurableObject {
 
   erro(ws, msg) {
     try { ws.send(JSON.stringify({ tipo: "erro", msg })); } catch {}
+  }
+
+  // ---------- plano B (HTTP) ----------
+  falso(id, saida) {
+    let anexo = { id };
+    return {
+      deserializeAttachment: () => anexo,
+      serializeAttachment: (a) => { anexo = a; },
+      send: (t) => saida.push(t),
+      close: () => {},
+    };
+  }
+
+  async estadoHttp(id) {
+    const e = this.estado;
+    if (!e) return { erro: "Essa sala não existe ou já foi encerrada.", fatal: true };
+    if (!e.jogadores.some((p) => p.id === id)) return { erro: "Entre na sala primeiro.", fora: true };
+    const novo = !this.vistos.has(id) || this.vistos.get(id) < Date.now() - 10000;
+    this.vistos.set(id, Date.now());
+    if (novo) this.difundir();
+    const conectados = this.idsConectados();
+    return { estado: this.visao(id, conectados, this.hostEfetivo(conectados)) };
+  }
+
+  async acaoHttp(id, msg) {
+    if (!this.estado) return { erro: "Essa sala não existe ou já foi encerrada.", fatal: true };
+    if (!id) return { erro: "Erro ao entrar. Recarregue a página." };
+    this.vistos.set(id, Date.now());
+    const saida = [];
+    await this.webSocketMessage(this.falso(id, saida), JSON.stringify(msg));
+    if (msg.tipo === "sair") { this.vistos.delete(id); return { ok: true }; }
+    const erros = saida.map((t) => JSON.parse(t)).filter((x) => x.tipo === "erro").map((x) => x.msg);
+    if (erros.length) return { erro: erros[0] };
+    return this.estadoHttp(id);
   }
 
   async webSocketMessage(ws, bruto) {
