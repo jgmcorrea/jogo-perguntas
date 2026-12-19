@@ -1,0 +1,21 @@
+# Pensa Igual · jogo de perguntas
+
+Jogo para celular: aparece uma pergunta e cada um responde o que acha que a maioria vai responder.
+
+- Mínimo de 4 jogadores para começar, cada um no seu celular, sem cadastro (nome + código da sala de 4 letras).
+- Respondeu igual a pelo menos mais uma pessoa: +1. Todos os outros responderam a mesma coisa e só você foi diferente: −1. Os outros casos: 0.
+- O jogo sugere o ponto de cada um comparando as respostas (sem acento, maiúsculas, artigo ou plural). Cada jogador confirma ou troca, porque respostas parecidas ("refri" e "refrigerante") só as pessoas sabem julgar.
+- Quando todos respondem, as respostas aparecem sozinhas; quando todos confirmam, a rodada fecha sozinha. Quem criou a sala pode trocar a pergunta, mostrar as respostas antes e fechar a rodada.
+- Ganha quem chegar a 7 pontos primeiro (empate no mesmo número: os dois vencem).
+
+## Como é feito
+- `public/`: HTML, CSS e JavaScript puros, sem build.
+- `src/worker.js`: Cloudflare Worker. Cada sala é um Durable Object com WebSocket (tempo real). A sala some 48 h depois da última jogada.
+- `src/perguntas.js`: banco com 123 perguntas em 12 temas. Para incluir mais, é só acrescentar linhas.
+- Não usa Supabase nem segredos.
+
+## Publicar
+Conectar este repositório a um Worker no Cloudflare (Workers & Pages > Create > Import a repository). Cada push na `main` publica.
+
+## Testar no computador
+`npm install` e `npx wrangler dev`.
