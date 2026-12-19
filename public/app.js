@@ -306,6 +306,11 @@
     else if (f === "revelado") renderRevelado();
     else if (f === "placar") renderPlacar();
     else if (f === "fim") renderFim();
+    const bt = document.getElementById("btn-tirar");
+    if (bt) bt.onclick = () => {
+      if (!window.confirm(`Tirar "${estado.pergunta.texto}" do jogo? Ela não volta em nenhuma partida. Dá para devolver depois na tela de espera da sala.`)) return;
+      enviar({ tipo: "tirarPergunta" });
+    };
     app.insertAdjacentHTML("beforeend", `<button id="btn-sair" class="link">Sair da sala</button>`);
     document.getElementById("btn-sair").onclick = () => {
       if (!confirmarSaida()) return;
@@ -354,6 +359,7 @@
         </ul>
       </div>
       ${temasHtml()}
+      ${removidasHtml()}
       <div class="cartao">
         ${souHost()
           ? `<button id="btn-iniciar" ${falta || !estado.temas.length ? "disabled" : ""}>Começar o jogo</button>
@@ -369,9 +375,33 @@
       } catch {}
     };
     ligarTemas();
+    app.querySelectorAll("[data-devolver]").forEach((b) => {
+      b.onclick = () => enviar({ tipo: "devolverPergunta", texto: estado.removidas[Number(b.dataset.devolver)].texto });
+    });
     const bi = document.getElementById("btn-iniciar");
     if (bi) bi.onclick = () => enviar({ tipo: "iniciar" });
     ligarRemover();
+  }
+
+  function tirarHtml(lado = false) {
+    if (!souHost() || !estado.pergunta) return "";
+    if (lado) return `<button id="btn-tirar" class="sec perigo">Tirar do jogo</button>`;
+    if (estado.perguntaRemovida) return `<p class="suave" style="margin-top:10px">Esta pergunta foi tirada do jogo e não volta mais.</p>`;
+    return `<button id="btn-tirar" class="link perigo">Tirar esta pergunta do jogo</button>`;
+  }
+
+  function removidasHtml() {
+    const r = estado.removidas || [];
+    if (!souHost() || !r.length) return "";
+    return `<div class="cartao">
+      <details>
+        <summary><b>Perguntas tiradas do jogo (${r.length})</b></summary>
+        <ul class="lista">
+          ${r.map((q, i) => `<li><span><span class="suave">${esc(q.tema)}</span><br>${esc(q.texto)}</span>
+            <button class="sec pequeno" data-devolver="${i}">Devolver</button></li>`).join("")}
+        </ul>
+      </details>
+    </div>`;
   }
 
   function temasHtml() {
@@ -449,7 +479,10 @@
           </li>`).join("")}
         </ul>
         ${souHost() ? `<div class="host-tools">
-          <button id="btn-pular" class="sec">Trocar a pergunta</button>
+          <div class="linha">
+            <button id="btn-pular" class="sec">Pular pergunta</button>
+            ${tirarHtml(true)}
+          </div>
           <p class="suave" style="margin-top:8px">As respostas aparecem sozinhas quando todos responderem ou quando o tempo acabar.</p>
         </div>` : ""}
       </div>
@@ -518,6 +551,7 @@
         <ul class="lista">
           ${respondentes.map((j) => `<li><span class="nome">${esc(j.nome)}</span>${j.marcou ? '<span class="tag ok">confirmou</span>' : '<span class="tag off">escolhendo…</span>'}</li>`).join("")}
         </ul>
+        ${tirarHtml()}
         ${souHost() ? `<button id="btn-fechar" class="sec">Fechar a rodada agora</button>
           <p class="suave" style="margin-top:8px">Quem não confirmar fica com o ponto que o jogo sugeriu.</p>` : ""}
       </div>`;
@@ -548,6 +582,7 @@
       ${placarHtml("Placar da rodada " + estado.rodada, true)}
       <div class="cartao">
         ${souHost() ? `<button id="btn-proxima">Próxima pergunta</button>` : `<p class="suave">Esperando quem comanda a sala chamar a próxima pergunta.</p>`}
+        ${tirarHtml()}
       </div>`;
     const b = document.getElementById("btn-proxima");
     if (b) b.onclick = () => enviar({ tipo: "proxima" });
@@ -564,6 +599,7 @@
       ${placarHtml("Placar final", true)}
       <div class="cartao">
         ${souHost() ? `<button id="btn-nova">Jogar de novo com a mesma turma</button>` : `<p class="suave">Quem comanda a sala pode começar uma nova partida.</p>`}
+        ${tirarHtml()}
       </div>`;
     const b = document.getElementById("btn-nova");
     if (b) b.onclick = () => enviar({ tipo: "novaPartida" });

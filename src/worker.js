@@ -66,9 +66,13 @@ for (const p of PERGUNTAS) {
 const TODOS_TEMAS = TEMAS.map((t) => t.tema);
 
 // Índices das perguntas dos temas escolhidos, embaralhados.
-function sortearPerguntas(temas) {
+// Perguntas tiradas do jogo valem para todas as salas: ficam guardadas num objeto à parte.
+const REGISTRO = "_perguntas_tiradas";
+
+function sortearPerguntas(temas, removidas = []) {
   const ok = new Set(temas && temas.length ? temas : TODOS_TEMAS);
-  const a = PERGUNTAS.map((p, i) => (ok.has(p.tema) ? i : -1)).filter((i) => i >= 0);
+  const fora = new Set(removidas);
+  const a = PERGUNTAS.map((p, i) => (ok.has(p.tema) && !fora.has(p.texto) ? i : -1)).filter((i) => i >= 0);
   for (let i = a.length - 1; i > 0; i--) {
     const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
     [a[i], a[j]] = [a[j], a[i]];
@@ -115,6 +119,7 @@ export class Sala extends DurableObject {
     super(ctx, env);
     this.estado = null;
     this.vistos = new Map(); // id -> último contato pelo plano B
+    this.removidas = []; // cópia da lista global de perguntas tiradas
     ctx.blockConcurrencyWhile(async () => {
       this.estado = (await ctx.storage.get("estado")) || null;
     });
@@ -235,7 +240,12 @@ export class Sala extends DurableObject {
       })),
       pergunta: e.pergunta,
       temas: e.temas || [...TODOS_TEMAS],
-      temasDisponiveis: TEMAS,
+      temasDisponiveis: TEMAS.map((t) => ({
+        tema: t.tema,
+        qtd: PERGUNTAS.filter((p) => p.tema === t.tema && !this.removidas.includes(p.texto)).length,
+      })),
+      removidas: this.removidas.map((texto) => ({ texto, tema: (PERGUNTAS.find((p) => p.texto === texto) || {}).tema || "" })),
+      perguntaRemovida: !!(e.pergunta && this.removidas.includes(e.pergunta.texto)),
       vencedores: e.vencedores.map(nome),
       prazo: e.fase === "respondendo" ? e.prazo || null : null,
       tempoResposta: TEMPO_RESPOSTA_MS,
@@ -277,6 +287,29 @@ export class Sala extends DurableObject {
 
   erro(ws, msg) {
     try { ws.send(JSON.stringify({ tipo: "erro", msg })); } catch {}
+  }
+
+  // ---------- lista global de perguntas tiradas ----------
+  // Estes três métodos rodam no objeto REGISTRO, que só guarda a lista.
+  async listarRemovidas() {
+    return (await this.ctx.storage.get("removidas")) || [];
+  }
+  async removerPergunta(texto) {
+    const l = (await this.ctx.storage.get("removidas")) || [];
+    if (!l.includes(texto)) l.push(texto);
+    await this.ctx.storage.put("removidas", l);
+    return l;
+  }
+  async devolverPergunta(texto) {
+    const l = ((await this.ctx.storage.get("removidas")) || []).filter((t) => t !== texto);
+    await this.ctx.storage.put("removidas", l);
+    return l;
+  }
+  registro() {
+    return this.env.SALAS.get(this.env.SALAS.idFromName(REGISTRO));
+  }
+  async carregarRemovidas() {
+    try { this.removidas = await this.registro().listarRemovidas(); } catch {}
   }
 
   // ---------- plano B (HTTP) ----------
@@ -343,6 +376,7 @@ export class Sala extends DurableObject {
         }
       }
       ws.serializeAttachment({ id });
+      await this.carregarRemovidas();
       await this.salvar();
       return this.difundir();
     }
@@ -362,7 +396,9 @@ export class Sala extends DurableObject {
         if (e.fase !== "lobby") return;
         if (e.jogadores.length < MIN_JOGADORES) return this.erro(ws, `Precisa de pelo menos ${MIN_JOGADORES} jogadores.`);
         if (e.temas && e.temas.length === 0) return this.erro(ws, "Escolha pelo menos um tema.");
-        e.ordem = sortearPerguntas(e.temas);
+        await this.carregarRemovidas();
+        e.ordem = sortearPerguntas(e.temas, this.removidas);
+        if (!e.ordem.length) return this.erro(ws, "Não sobrou nenhuma pergunta nos temas escolhidos.");
         e.pos = -1;
         this.novaPergunta();
         break;
@@ -383,6 +419,31 @@ export class Sala extends DurableObject {
         if (e.fase !== "lobby") return;
         const lista = Array.isArray(m.temas) ? m.temas.filter((t) => TODOS_TEMAS.includes(t)) : [];
         e.temas = TODOS_TEMAS.filter((t) => lista.includes(t));
+        break;
+      }
+      case "tirarPergunta": {
+        // tira de vez (todas as salas); se a rodada ainda está aberta, troca a pergunta
+        if (!soHost()) return;
+        if (!e.pergunta || !["respondendo", "revelado", "placar", "fim"].includes(e.fase)) return;
+        const texto = e.pergunta.texto;
+        this.removidas = await this.registro().removerPergunta(texto);
+        e.ordem = (e.ordem || []).filter((i, k) => k <= e.pos || PERGUNTAS[i].texto !== texto);
+        if (e.fase === "respondendo") {
+          const restantes = (e.ordem || []).slice(e.pos + 1).length;
+          if (restantes === 0) {
+            e.ordem = sortearPerguntas(e.temas, this.removidas);
+            e.pos = -1;
+          }
+          if (e.ordem.length) this.novaPergunta(true);
+        }
+        break;
+      }
+      case "devolverPergunta": {
+        if (!soHost()) return;
+        if (e.fase !== "lobby") return;
+        const texto = String(m.texto || "");
+        if (!PERGUNTAS.some((p) => p.texto === texto)) return;
+        this.removidas = await this.registro().devolverPergunta(texto);
         break;
       }
       case "pular": {
@@ -462,11 +523,12 @@ export class Sala extends DurableObject {
 
   novaPergunta(pulando = false) {
     const e = this.estado;
-    if (!e.ordem || !e.ordem.length) e.ordem = sortearPerguntas(e.temas);
+    if (!e.ordem || !e.ordem.length) e.ordem = sortearPerguntas(e.temas, this.removidas);
     e.pos += 1;
     if (e.pos >= e.ordem.length) {
       // acabaram as perguntas dos temas escolhidos: embaralha de novo
-      e.ordem = sortearPerguntas(e.temas);
+      e.ordem = sortearPerguntas(e.temas, this.removidas);
+      if (!e.ordem.length) e.ordem = sortearPerguntas(e.temas);
       e.pos = 0;
     }
     e.pergunta = PERGUNTAS[e.ordem[e.pos]];

@@ -151,3 +151,7 @@ button.link { background: none; color: var(--suave); font-weight: 500; text-deco
 .tema-op input { width: 18px; height: 18px; accent-color: var(--roxo); margin: 0; }
 .tema-op .qtd { margin-left: auto; font-size: 12px; color: var(--suave); font-weight: 700; }
 .linha .pequeno { width: 100%; }
+button.link.perigo { color: var(--vermelho); margin-top: 6px; }
+details summary { cursor: pointer; padding: 4px 0; }
+details .lista li { align-items: flex-start; }
+button.sec.perigo { background: #fde8eb; color: var(--vermelho); }
