@@ -65,6 +65,12 @@ for (const p of PERGUNTAS) {
 }
 const TODOS_TEMAS = TEMAS.map((t) => t.tema);
 
+// Marca da versão do banco: quando as perguntas mudam, as salas abertas sorteiam de novo
+// (a ordem guardada nelas usa a posição das perguntas na lista).
+let h = 0;
+for (const c of PERGUNTAS.map((p) => p.tema + "|" + p.texto).join("\n")) h = (h * 31 + c.charCodeAt(0)) | 0;
+const BANCO_ID = PERGUNTAS.length + ":" + h;
+
 // Índices das perguntas dos temas escolhidos, embaralhados.
 // Perguntas tiradas do jogo valem para todas as salas: ficam guardadas num objeto à parte.
 const REGISTRO = "_perguntas_tiradas";
@@ -136,6 +142,7 @@ export class Sala extends DurableObject {
       fase: "lobby", // lobby | respondendo | revelado | placar | fim
       jogadores: [], // {id, nome, pontos}
       temas: [...TODOS_TEMAS],
+      banco: BANCO_ID,
       ordem: sortearPerguntas(TODOS_TEMAS),
       pos: -1,
       rodada: 0,
@@ -239,12 +246,14 @@ export class Sala extends DurableObject {
         ultima: e.ultimaRodada[p.id] ?? null,
       })),
       pergunta: e.pergunta,
-      temas: e.temas || [...TODOS_TEMAS],
+      temas: (e.temas || TODOS_TEMAS).filter((t) => TODOS_TEMAS.includes(t)),
       temasDisponiveis: TEMAS.map((t) => ({
         tema: t.tema,
         qtd: PERGUNTAS.filter((p) => p.tema === t.tema && !this.removidas.includes(p.texto)).length,
       })),
-      removidas: this.removidas.map((texto) => ({ texto, tema: (PERGUNTAS.find((p) => p.texto === texto) || {}).tema || "" })),
+      removidas: this.removidas
+        .filter((texto) => PERGUNTAS.some((p) => p.texto === texto))
+        .map((texto) => ({ texto, tema: PERGUNTAS.find((p) => p.texto === texto).tema })),
       perguntaRemovida: !!(e.pergunta && this.removidas.includes(e.pergunta.texto)),
       vencedores: e.vencedores.map(nome),
       prazo: e.fase === "respondendo" ? e.prazo || null : null,
@@ -395,9 +404,11 @@ export class Sala extends DurableObject {
         if (!soHost()) return;
         if (e.fase !== "lobby") return;
         if (e.jogadores.length < MIN_JOGADORES) return this.erro(ws, `Precisa de pelo menos ${MIN_JOGADORES} jogadores.`);
+        if (e.temas) e.temas = e.temas.filter((t) => TODOS_TEMAS.includes(t));
         if (e.temas && e.temas.length === 0) return this.erro(ws, "Escolha pelo menos um tema.");
         await this.carregarRemovidas();
         e.ordem = sortearPerguntas(e.temas, this.removidas);
+        e.banco = BANCO_ID;
         if (!e.ordem.length) return this.erro(ws, "Não sobrou nenhuma pergunta nos temas escolhidos.");
         e.pos = -1;
         this.novaPergunta();
@@ -427,7 +438,8 @@ export class Sala extends DurableObject {
         if (!e.pergunta || !["respondendo", "revelado", "placar", "fim"].includes(e.fase)) return;
         const texto = e.pergunta.texto;
         this.removidas = await this.registro().removerPergunta(texto);
-        e.ordem = (e.ordem || []).filter((i, k) => k <= e.pos || PERGUNTAS[i].texto !== texto);
+        if (e.banco !== BANCO_ID) { e.ordem = []; e.pos = -1; e.banco = BANCO_ID; }
+        e.ordem = (e.ordem || []).filter((i, k) => k <= e.pos || (PERGUNTAS[i] && PERGUNTAS[i].texto !== texto));
         if (e.fase === "respondendo") {
           const restantes = (e.ordem || []).slice(e.pos + 1).length;
           if (restantes === 0) {
@@ -523,12 +535,19 @@ export class Sala extends DurableObject {
 
   novaPergunta(pulando = false) {
     const e = this.estado;
+    if (e.banco !== BANCO_ID) {
+      // o banco de perguntas mudou desde que a sala sorteou: sorteia de novo
+      e.ordem = sortearPerguntas(e.temas, this.removidas);
+      e.pos = -1;
+      e.banco = BANCO_ID;
+    }
     if (!e.ordem || !e.ordem.length) e.ordem = sortearPerguntas(e.temas, this.removidas);
     e.pos += 1;
     if (e.pos >= e.ordem.length) {
       // acabaram as perguntas dos temas escolhidos: embaralha de novo
       e.ordem = sortearPerguntas(e.temas, this.removidas);
       if (!e.ordem.length) e.ordem = sortearPerguntas(e.temas);
+      if (!e.ordem.length) e.ordem = sortearPerguntas(TODOS_TEMAS);
       e.pos = 0;
     }
     e.pergunta = PERGUNTAS[e.ordem[e.pos]];

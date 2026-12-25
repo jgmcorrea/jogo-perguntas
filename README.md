@@ -12,7 +12,7 @@ Jogo para celular: aparece uma pergunta e cada um responde o que acha que a maio
 ## Como é feito
 - `public/`: HTML, CSS e JavaScript puros, sem build.
 - `src/worker.js`: Cloudflare Worker. Cada sala é um Durable Object com WebSocket (tempo real). A sala some 48 h depois da última jogada.
-- `src/perguntas.js`: banco com 152 perguntas abertas em 13 temas (pelo menos 10 por tema), escolhidas para dividir a turma. Antes de começar, quem criou a sala escolhe os temas da partida. Durante o jogo, quem criou a sala pode tirar uma pergunta ruim de vez (vale para todas as salas; a lista fica no Durable Object `_perguntas_tiradas`) e devolver depois pela tela de espera. Para incluir mais, é só acrescentar linhas.
+- `src/perguntas.js`: banco com 46 perguntas abertas em 12 temas, escolhidas pelo João. Antes de começar, quem criou a sala escolhe os temas da partida. Durante o jogo, quem criou a sala pode tirar uma pergunta ruim de vez (vale para todas as salas; a lista fica no Durable Object `_perguntas_tiradas`) e devolver depois pela tela de espera. Para incluir mais, é só acrescentar linhas.
 - Se a rede do celular bloquear WebSocket, o jogo passa sozinho para um plano B: consulta a sala a cada 1,5 s (`/api/sala/CODIGO/estado` e `/acao`).
 - Não usa Supabase nem segredos.
 
